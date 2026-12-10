@@ -11,7 +11,7 @@ const nums = (out, re) => { const m = out.match(re); return m ? m.slice(1).map(N
 const arrival = out => nums(out, /arrival (\d+)/)[0];
 const tt = out => { const [tic, toc, last] = nums(out, /tic sent (\d+), toc sent (\d+), last ([\d.]+)/); return { tic, toc, last }; };
 const flow = out => { const [tx, rx, drops, delay, mbps] = nums(out, /stats tx (\d+) rx (\d+) drops (\d+) delay ([\d.]+) mbps ([\d.]+)/); return { tx, rx, drops, delay, mbps }; };
-const wifi = out => { const [mbps, rts] = nums(out, /mbps ([\d.]+) rts (\d+)/); return { mbps, rts }; };
+const wifi = out => { const [mbps, rts, a, c] = nums(out, /mbps ([\d.]+) rts (\d+) A ([\d.]+) C ([\d.]+)/); return { mbps, rts, a, c }; };
 
 // Each check returns [what was checked, did it hold] pairs. p holds the control settings.
 const PROGRAMS = {
@@ -58,9 +58,9 @@ const PROGRAMS = {
   wifi: { check: o => [['B and C both hear A', /heard A 0 B 1 C 1/.test(o)]] },
   hidden: {
     vary: 'wifi-5-ns3',
-    check: (o, p) => { const r = wifi(o); return [['data gets through', r.mbps > 0], [p.rts ? 'RTS frames are sent' : 'no RTS frames are sent', p.rts ? r.rts > 0 : r.rts === 0]]; },
+    check: (o, p) => { const r = wifi(o); return [['A and C both get data through', r.a > r.mbps * .1 && r.c > r.mbps * .1], [p.rts ? 'RTS frames are sent' : 'no RTS frames are sent', p.rts ? r.rts > 0 : r.rts === 0]]; },
   },
-  'hidden-rts': { check: o => [['RTS frames are sent', wifi(o).rts > 0 && wifi(o).mbps > 0]] },
+  'hidden-rts': { check: o => [['RTS frames are sent', wifi(o).rts > 0], ['A and C both get data through', wifi(o).a > wifi(o).mbps * .1 && wifi(o).c > wifi(o).mbps * .1]] },
   'set-run': { check: o => [['it prints a random value', /value 0\.\d+/.test(o)]] },
 };
 
@@ -97,12 +97,12 @@ for (const [name, prog] of Object.entries(PROGRAMS)) {
     jobs.push({ name, prog, variant, params: v.params, used, target });
   });
 }
-const clock = what => { console.log(`[${Math.round((Date.now() - started) / 1000)} s] ${what}`); };
+const times = [], clock = what => times.push(`${what} at ${Math.round((Date.now() - started) / 1000)} s`);
 const started = Date.now();
 const build = sh('cmake -S . -B cmake-cache && cmake --build cmake-cache -j 4 -- -k 0');
 const log = build.out + build.err;
 
-clock('compiled');
+clock(`compiled (${(log.match(/Building CXX/g) || []).length} files, ${(log.match(/Building CXX object src/g) || []).length} of them ns-3's own)`);
 
 // 2. Run each one and compare.
 const out = {};
@@ -156,5 +156,5 @@ for (const s of all) if (manifest[s.id].kind !== 'explain') for (const v of Obje
 console.log(lines.join('\n'));
 const title = `ns-3 lessons ${failures.length ? 'have problems' : 'all pass'}`;
 for (const [what, text] of failures.filter((f, i, a) => f[1] && a.findIndex(g => g[0].split(' ')[0] === f[0].split(' ')[0]) === i).slice(0, 8)) note('error', what.replace(/[:,]/g, ' ').slice(0, 120), text);
-note(failures.length ? 'error' : 'notice', title, `${jobs.length} programs, ${lines.filter(l => l.startsWith('ok')).length} checks held, ${failures.length} problems, ${Math.round((Date.now() - started) / 1000)} s\n` + (failures.length ? failures.map(f => f[0]).join('\n') : lines.filter(l => /comparison|results-/.test(l)).join('\n')));
+note(failures.length ? 'error' : 'notice', title, `${jobs.length} programs, ${lines.filter(l => l.startsWith('ok')).length} checks held, ${failures.length} problems\n${times.join(', ')}\n` + (failures.length ? failures.map(f => f[0]).join('\n') : lines.filter(l => /comparison|results-/.test(l)).join('\n')));
 process.exit(failures.length ? 1 : 0);

@@ -8,6 +8,12 @@
 using namespace ns3;
 
 static int g_rts = 0;
+static double g_bytes[2] = {0, 0}; // received by B from A, from C
+void OnRx(Ptr<const Packet> p, const Address& from)
+{
+    if (Simulator::Now() > Seconds(1))
+        g_bytes[InetSocketAddress::ConvertFrom(from).GetIpv4() == Ipv4Address("10.1.1.1") ? 0 : 1] += p->GetSize();
+}
 void OnTx(Ptr<const Packet> p, Watt_u)
 {
     WifiMacHeader h;
@@ -48,10 +54,18 @@ int main()
         DynamicCast<WifiNetDevice>(devices.Get(i))->GetPhy()->TraceConnectWithoutContext("PhyTxBegin", MakeCallback(&OnTx));
     PacketSinkHelper sinkHelper("ns3::UdpSocketFactory", InetSocketAddress(Ipv4Address::GetAny(), 9));
     ApplicationContainer sink = sinkHelper.Install(b);
+    sink.Get(0)->TraceConnectWithoutContext("Rx", MakeCallback(&OnRx));
+    // One packet each while the channel is quiet, so both learn B's address. Otherwise
+    // C's ARP requests drown in A's traffic and C never sends. ns-3's own example does this too.
+    UdpClientHelper hello(Ipv4Address("10.1.1.2"), 9);
+    hello.SetAttribute("MaxPackets", UintegerValue(1));
+    hello.Install(a).Start(Seconds(0.1));
+    hello.Install(c).Start(Seconds(0.5));
     onOff.Install(a).Start(Seconds(1));
-    onOff.Install(c).Start(Seconds(1.1));
+    onOff.Install(c).Start(Seconds(1));
     Simulator::Stop(Seconds(21));
     Simulator::Run();
-    std::cout << "mbps " << DynamicCast<PacketSink>(sink.Get(0))->GetTotalRx() * 8 / 20e6 << " rts " << g_rts << std::endl;
+    std::cout << "mbps " << (g_bytes[0] + g_bytes[1]) * 8 / 20e6 << " rts " << g_rts << " A " << g_bytes[0] * 8 / 20e6 << " C "
+              << g_bytes[1] * 8 / 20e6 << std::endl;
     Simulator::Destroy();
 }

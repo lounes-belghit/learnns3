@@ -6,13 +6,13 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 
-function load() {
+function load(files = ['scene', 'models', 'lessons', 'player'], expression = '({ LESSONS, highlight })') {
   // player.js touches the page as it loads; these stand-ins are enough for highlight().
   const ctx = vm.createContext({ console, matchMedia: () => ({ matches: false }), document: { addEventListener() { } } });
   ctx.window = ctx;
-  for (const f of ['scene', 'models', 'lessons', 'player'])
+  for (const f of files)
     vm.runInContext(fs.readFileSync(path.join(root, 'js', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
-  return vm.runInContext('({ LESSONS, highlight })', ctx);
+  return vm.runInContext(expression, ctx);
 }
 
 const ENTITIES = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
@@ -55,7 +55,7 @@ function snippets() {
   return out;
 }
 
-module.exports = { snippets };
+module.exports = { snippets, load, copied };
 if (require.main === module) {
   const dir = process.argv[2];
   if (!dir) { console.error('Usage: node tests/extract.js <output folder>'); process.exit(2); }

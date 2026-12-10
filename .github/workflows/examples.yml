@@ -79,6 +79,9 @@ jobs:
       - name: Run every ns-3 lesson
         run: node tests/ns3/run-lessons.js ~/ns-3
 
+      - name: Run the ns-3 code the sandbox writes
+        run: node tests/run-sandbox.js ns3 ~/ns-3
+
   omnetpp:
     name: OMNeT++ and INET
     needs: snippets
@@ -160,3 +163,6 @@ jobs:
 
       - name: Run every OMNeT++ lesson
         run: node tests/omnetpp/run-lessons.js ~/omnetpp ~/inet
+
+      - name: Run the OMNeT++ code the sandbox writes
+        run: node tests/run-sandbox.js omnetpp ~/omnetpp ~/inet

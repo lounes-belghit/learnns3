@@ -30,7 +30,7 @@ const PHRASES = [
     ['Announce a measurement', 'TracedCallback', 'emit(signal, value);'],
     ['Listen to it', 'TraceConnectWithoutContext(\n    "Tx", MakeCallback(&Fn));', '@statistic[x](record=mean,vector);'],
     ['Delay and loss per flow', 'FlowMonitorHelper', 'UdpSink records endToEndDelay and\npacketReceived (INET)'],
-    ['Capture for Wireshark', 'p2p.EnablePcapAll("name");', '*.host.numPcapRecorders = 1\n*.host.pcapRecorder[0].pcapFile =\n    "results/host.pcap"'],
+    ['Capture for Wireshark', 'p2p.EnablePcapAll("name");', '*.host.numPcapRecorders = 1\n*.host.pcapRecorder[0].pcapFile =\n    "results/host.pcap"\n**.checksumMode = "computed"\n**.fcsMode = "computed"'],
     ['Next independent run', '--RngRun=2', 'repeat = 10']]]
 ];
 const INSTALL = {

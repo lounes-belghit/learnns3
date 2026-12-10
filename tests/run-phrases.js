@@ -26,7 +26,7 @@ if (sim === 'ns3') {
     check('Random number', +get(a.out, 'random') > 0 && +get(a.out, 'random') < 1, a.out);
     check('Change without recompiling', b.code === 0 && get(a.out, 'rate') === '1Mbps' && get(b.out, 'rate') === '5Mbps', b.out);
     check('Next independent run', c.code === 0 && get(c.out, 'random') !== get(a.out, 'random'), c.out);
-    check('Capture for Wireshark', ['name-0-0.pcap', 'name-1-0.pcap'].every(f => fs.existsSync(path.join(ns3, f)) && fs.statSync(path.join(ns3, f)).size > 24));
+    check('Capture for Wireshark', [0, 1].every(node => fs.readdirSync(ns3).some(f => f.startsWith(`name-${node}-`) && f.endsWith('.pcap') && fs.statSync(path.join(ns3, f)).size > 24)), fs.readdirSync(ns3).filter(f => f.endsWith('.pcap')).join('\n')); // the device number depends on what else the node has
   }
 } else {
   const [omnetpp, inet] = where, env = `source ${omnetpp}/setenv -q; source ${inet}/setenv -q; `;

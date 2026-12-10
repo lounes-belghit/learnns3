@@ -47,6 +47,7 @@ const PROGRAMS = {
       return [
         [`offered load is about ${p.load * 5} Mbps`, near(r.mbps / 1.028, p.load * 5, p.load * 5 * .1)],
         ['a full queue drops packets, an underused link drops none', p.load < .5 ? r.drops === 0 : r.drops > 0],
+        ['every lost packet was dropped by the device queue', Math.abs(r.tx - r.rx - r.drops) <= p.cap + 2],
         ['OnDrop reports each drop', (o.match(/dropped 1030 bytes/g) || []).length === r.drops],
         ['mean delay fits a queue of this size', r.delay >= 1.648 && r.delay <= worst],
         ['flow monitor prints the same delay', near(nums(o, /flow 1 mean delay ([\d.e-]+) s/)[0] * 1e3, r.delay, .01)],
@@ -96,8 +97,12 @@ for (const [name, prog] of Object.entries(PROGRAMS)) {
     jobs.push({ name, prog, variant, params: v.params, used, target });
   });
 }
+const clock = what => { console.log(`[${Math.round((Date.now() - started) / 1000)} s] ${what}`); };
+const started = Date.now();
 const build = sh('cmake -S . -B cmake-cache && cmake --build cmake-cache -j 4 -- -k 0');
 const log = build.out + build.err;
+
+clock('compiled');
 
 // 2. Run each one and compare.
 const out = {};
@@ -113,12 +118,14 @@ for (const j of jobs) {
 }
 try { judge('comparison', compare(out), ''); } catch (e) { failures.push(['comparison: a run it needs is missing', String(e)]); }
 
+clock('programs run');
+
 // 3. The commands and the output the lessons show.
 const typed = id => byId[id].variants.default.text;
 const flat = s => s.replace(/\s+/g, ' ').trim();
 {
   const text = typed('two-nodes-5-ns3'), cmds = text.split('\n').filter(l => l.startsWith('$ ')).map(l => l.slice(2));
-  const shown = flat(text.split('\n').filter(l => !l.startsWith('$ ')).join('\n')), r = sh('set -e\n' + cmds.join('\n'));
+  const shown = flat(text.split('\n').filter(l => !l.startsWith('$ ')).join('\n')), r = sh('exec 2>&1\nset -e\n' + cmds.join('\n')); // ns-3 logs to stderr
   if (judge('two-nodes-5-ns3', [['the commands work and print what the page shows', r.code === 0 && flat(r.out).endsWith(shown)]], r.out + r.err)) cover('two-nodes-5-ns3', 'default');
   if (judge('two-nodes-3-ns3', [['these lines are in the real output', flat(r.out).includes(flat(typed('two-nodes-3-ns3')))]], r.out)) cover('two-nodes-3-ns3', 'default');
 }
@@ -141,11 +148,13 @@ const flat = s => s.replace(/\s+/g, ' ').trim();
   }
 }
 
+clock('commands run');
+
 // 4. Nothing skipped: every version of every snippet that should work has worked.
 for (const s of all) if (manifest[s.id].kind !== 'explain') for (const v of Object.keys(s.variants))
   if (!covered.has(s.id + ' ' + v)) failures.push([`${s.id} (${v}) was never shown to work`, '']);
 console.log(lines.join('\n'));
 const title = `ns-3 lessons ${failures.length ? 'have problems' : 'all pass'}`;
-for (const [what, text] of failures.filter(f => f[1]).slice(0, 8)) note('error', what.replace(/[:,]/g, ' ').slice(0, 120), text);
-note(failures.length ? 'error' : 'notice', title, `${jobs.length} programs, ${lines.filter(l => l.startsWith('ok')).length} checks held, ${failures.length} problems\n` + (failures.length ? failures.map(f => f[0]).join('\n') : lines.filter(l => /comparison|results-/.test(l)).join('\n')));
+for (const [what, text] of failures.filter((f, i, a) => f[1] && a.findIndex(g => g[0].split(' ')[0] === f[0].split(' ')[0]) === i).slice(0, 8)) note('error', what.replace(/[:,]/g, ' ').slice(0, 120), text);
+note(failures.length ? 'error' : 'notice', title, `${jobs.length} programs, ${lines.filter(l => l.startsWith('ok')).length} checks held, ${failures.length} problems, ${Math.round((Date.now() - started) / 1000)} s\n` + (failures.length ? failures.map(f => f[0]).join('\n') : lines.filter(l => /comparison|results-/.test(l)).join('\n')));
 process.exit(failures.length ? 1 : 0);

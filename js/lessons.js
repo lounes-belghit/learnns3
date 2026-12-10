@@ -580,6 +580,7 @@ source.pppg++ <--> { datarate = 100Mbps; } <--> router.pppg++;
 »*.router.ppp[1].queue.typename = "DropTailQueue"
 »*.router.ppp[1].queue.packetCapacity = 8`)] } },
   { n: 'Full', h: 'No room left', html: 'The tray has eight places. A packet that finds them all taken is dropped, whatever it carries. This rule is called <b>drop-tail</b>.',
+    n_: 'If this callback stays silent while packets go missing, a second queue is dropping them. Step 4 shows how to remove it.', o_: 'The queue module counts its own drops, so there is nothing to write in C++.',
     build: () => queueTl(queueSim({ n: 16, burst: Array.from({ length: 16 }, (_, k) => 1 + k * .55), cap: 8 }), 8, 28, 12),
     code: { n: ['bottleneck.cc', J(`
 »void OnDrop(Ptr<const Packet> packet)
@@ -619,15 +620,16 @@ bottleneck.SetQueue("ns3::DropTailQueue",
 »*.router.ppp[1].queue.packetCapacity = ${p.cap}`)] },
     n_: 'This source switches on and off at random, so packets come in bursts. The animation spaces each packet at random, so its figures will differ from this script’s.', o_: 'sendInterval is volatile: a new random value is drawn for every packet.' },
   { n: 'The trap', h: 'The queue you did not ask for', html: 'You set the queue to 8 packets, yet ns-3 reports no drops and large delays. The reason: assigning an IP address also installs a <b>second queue</b> above the device, and it is much bigger.',
-    n_: 'Ipv4AddressHelper::Assign adds the default traffic control layer. Remove it after assigning addresses when you want only the device queue.', o_: 'INET’s PppInterface has a single queue, holding 10,000 packets unless you say otherwise. It rarely drops, so set packetCapacity yourself.',
+    n_: 'Ipv4AddressHelper::Assign adds this queue to any device that can tell the layer above to pause. Turn that signal off before installing the device and only the device queue remains.', o_: 'INET’s PppInterface has a single queue, holding 10,000 packets unless you say otherwise. It rarely drops, so set packetCapacity yourself.',
     nodes: () => ({ q: { ...trayOf(5), x: 5.3, label: 'device queue' }, q2: { ...trayOf(8), x: 1.5, label: 'traffic control', info: ['A queue disc from the traffic control layer (FqCoDel by default).', 'Not present in INET’s PppInterface by default.'] } }),
     build: () => { const s = queueSim({ n: 14, burst: Array.from({ length: 14 }, (_, k) => 1 + k * .6), cap: 99 }), tl = queueTl(s, 5, 26, 12), w = t => s.pk.filter(p => p.t <= t && p.s > t); return { ...tl, metrics: t => [['Device queue', Math.min(5, w(t).length) + ' of 5'], ['Traffic control', Math.max(0, w(t).length - 5)], ['Dropped', 0]], draw: (i, t, N) => w(t).slice(0, 13).map((p, k) => [p, k]).reverse().map(([p, k]) => { const q = traySlot(k < 5 ? N.q : N.q2, k < 5 ? k : k - 5); return i.prism(q[0], q[1], q[2], .36, .8, .34, k < 5 ? 'yellow' : 'sky'); }).join('') }; },
     code: { n: ['bottleneck.cc', J(`
-Ipv4InterfaceContainer ifs = address.Assign(devices);
+// Must come before Install(). Assign() then adds no
+// second queue, and the full device drops packets itself.
+»bottleneck.DisableFlowControl();
 
-»// Assign() installed a queue disc. Take it out.
-»TrafficControlHelper tch;
-»tch.Uninstall(devices);`)], o: ['omnetpp.ini', J(`
+NetDeviceContainer devices =
+    bottleneck.Install(router, sink);`)], o: ['omnetpp.ini', J(`
 # The default is 10000 packets
 »**.ppp[*].queue.packetCapacity = 8`)] } },
   { n: 'Check', h: 'Check yourself', html: '', build: () => queueTl(queueSim({ n: 120, load: 1.1, cap: 8, seed: 4, until: 58 }), 8, 60, 22),
@@ -686,6 +688,7 @@ transmit();
   { n: 'Hidden', h: 'When listening does not help', html: 'Move A and C apart. B hears both, but they cannot hear each other: each circle stops short of the other station. C listens, hears silence, and transmits over A. At B both frames are ruined.', nodes: () => FAR,
     build: () => ({ t0: 0, t1: 2600, unit: 'µs', dur: 8, waves: [{ at: 'A', t: 100, d: 1500, r: R, label: 'A sends' }, { at: 'C', t: 800, d: 1500, r: R, label: 'C sends', c: 'bad' }], ev: [[100, 'A starts sending'], [800, 'C hears silence and starts too'], [1600, 'B could not read either frame']], draw: (i, t) => { if (t < 800 || t > 2300) return ''; const c = i.p(FAR.B.x, FAR.B.y, 1.75); return i.pill(c[0], c[1] - 18, 'collision', { fill: '#ff7a5c', fs: i.small ? 13 : 16 }); }, metrics: t => [['Channel at C', t < 800 ? 'sounds quiet' : 'sending'], ['Channel at B', t < 100 || t > 2300 ? 'quiet' : t < 800 || t > 1600 ? 'one signal' : 'two signals']] }),
     code: { n: ['hidden.cc', J(`
+// needs #include "ns3/propagation-module.h"
 // 200 dB of loss means "cannot hear"
 Ptr<MatrixPropagationLossModel> loss =
     CreateObject<MatrixPropagationLossModel>();

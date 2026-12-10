@@ -80,6 +80,8 @@ function compare() {
     ['a longer queue drops less and delays more', q('load=1.5,cap=12').drops < q('load=1.5,cap=2').drops && q('load=1.5,cap=12').delay > q('load=1.5,cap=2').delay]];
   for (const [b, on, off] of [[100, h('bytes=100,rts=1'), h('bytes=100,rts=0')], [1500, bytes(results['hidden-rts default'], 'hostB') * 8 / 20e6, h('default')], [2000, h('bytes=2000,rts=1'), h('bytes=2000,rts=0')]])
     rows.push([`RTS/CTS at ${b} B: same winner as the page (INET on ${on.toFixed(2)} off ${off.toFixed(2)}, page on ${page(b, 1).toFixed(2)} off ${page(b, 0).toFixed(2)} Mbps)`, (on > off) === (page(b, 1) > page(b, 0))]);
+  const quoted = fs.readFileSync(path.join(__dirname, '../../js/lessons.js'), 'utf8').match(/INET 4\.7 carries ([\d.]+) Mbps without the request and ([\d.]+) Mbps with it/) || [];
+  rows.push(['the INET figures quoted in the Wi-Fi lesson are what INET gives', near(+quoted[1], h('default'), .051) && near(+quoted[2], bytes(results['hidden-rts default'], 'hostB') * 8 / 20e6, .051)]);
   return rows;
 }
 

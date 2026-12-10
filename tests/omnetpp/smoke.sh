@@ -15,12 +15,14 @@ failed=0
 # ::notice and ::error lines show up on the GitHub run page; newlines become %0A.
 report() { echo "::$1 title=$2::$(tail -n "${4:-15}" <<<"$3" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; }
 
-# 1. The message takes 100 ms each way, so event 100 must happen at exactly t=10.
+# 1. The message takes 100 ms each way, so by 10.05 s it must have arrived exactly
+#    100 times, the last at t=10. (Event 101 is OMNeT++'s own end-of-simulation event.)
 cp -r "$omnetpp/samples/tictoc" "$work/tictoc"
 out=$(cd "$work/tictoc" && opp_makemake -f --deep && make -j4 MODE=release 2>&1 \
   && ./tictoc -u Cmdenv -c Tictoc1 --sim-time-limit=10.05s --cmdenv-express-mode=false 2>&1); code=$?
-if [ $code -eq 0 ] && grep -qE '^\*\* Event #100 +t=10 ' <<<"$out" && ! grep -q '^\*\* Event #101 ' <<<"$out"
-then report notice "OMNeT++ TicToc passed" "$out"
+if [ $code -eq 0 ] && grep -qE '^\*\* Event #100 +t=10 +on tictocMsg ' <<<"$out" \
+  && [ "$(grep -cE '^\*\* Event #.* on tictocMsg ' <<<"$out")" -eq 100 ]
+then report notice "OMNeT++ TicToc passed" "$out" 10
 else report error "OMNeT++ TicToc failed (exit $code)" "$out" 30; failed=1
 fi
 

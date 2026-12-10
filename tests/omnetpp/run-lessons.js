@@ -62,14 +62,16 @@ const PROGRAMS = {
   'queues-unset': { inet: 1, args: '--sim-time-limit=20s', check: (o, d) => [['left alone, the 10,000-packet queue drops nothing and delay grows huge', queue(d).drops === 0 && queue(d).delay > 1000]] },
   wifi: { inet: 1, check: (o, d) => [['B receives A\'s packets', one(d, 'sca', /hostB\.app\[0\] packetReceived:count/)[0] >= 19], ['C\'s card hears them too', sum(d, /hostC\.wlan\[0\]\.mac packetDropNotAddressedToUs:count/) >= 19]] },
   hidden: { inet: 1, vary: 'wifi-5-omnetpp', check: hiddenCheck },
-  'hidden-rts': { inet: 1, check: (o, d) => hiddenCheck(o, d, { rts: 1 }) },
+  'hidden-rts': { inet: 1, check: (o, d, p, again) => hiddenCheck(o, d, { rts: 1 }, again) },
 };
-// With the request on, B answers with CTS frames; its MAC then sends more frames than ACKs alone.
-function hiddenCheck(o, d, p) {
-  const overheard = sum(d, /hostC\.wlan\[0\]\.mac packetDropNotAddressedToUs:count/), other = sum(d, /hostA\.wlan\[0\]\.mac packetDropNotAddressedToUs:count/), got = one(d, 'sca', /hostB\.app\[0\] packetReceived:count/)[0];
-  // A station overhears B's ACKs for the other one, and B's CTS when the request is on.
-  return [['A and C both get data through', overheard > got * .1 && other > got * .1],
-    [p.rts ? 'B sends CTS as well as ACK' : 'B sends only ACKs', p.rts ? overheard + other > got * 1.5 : overheard + other < got * 1.2]];
+// Look at the frames on the air in a short second run, where Cmdenv names every event.
+function hiddenCheck(o, d, p, again) {
+  const overheard = host => sum(d, new RegExp(`${host}\\.wlan\\[0\\]\\.mac packetDropNotAddressedToUs:count`)), got = one(d, 'sca', /hostB\.app\[0\] packetReceived:count/)[0];
+  const log = again('--cmdenv-express-mode=false --sim-time-limit=1.3s --result-dir=short'), seen = f => new RegExp(`^\\*\\* Event .* on ${f} `, 'm').test(log);
+  // Each station overhears B's ACKs to the other, so both counts show who got through.
+  return [['A and C both get data through', overheard('hostC') > got * .1 && overheard('hostA') > got * .1],
+    ['data and ACK frames are on the air', seen('UdpBasicAppData\\S*') && seen('\\S*Ack\\S*')],
+    [p.rts ? 'RTS and CTS frames are on the air' : 'no RTS or CTS frame is sent', p.rts ? seen('RTS') && seen('CTS') : !seen('RTS') && !seen('CTS')]];
 }
 
 function compare() {
@@ -95,12 +97,12 @@ for (const [name, prog] of Object.entries(PROGRAMS)) Object.entries(prog.vary ? 
   try {
     const used = write(name, dir, prog.vary ? { [prog.vary]: variant } : {}), cc = fs.readdirSync(dir).some(f => f.endsWith('.cc'));
     if (cc) { const b = sh(BUILD, dir); if (b.code !== 0) { judge(label, [['compiles', false]], b.out.split('\n').filter(l => /error/.test(l)).slice(0, 8).join('\n') || b.out); return; } }
-    const r = sh(`${prog.inet ? INET_RUN : cc ? './sim' : 'opp_run -n .'} -u Cmdenv --cmdenv-express-mode=${prog.inet ? 'true' : 'false'} ${prog.args || ''} omnetpp.ini`, dir);
+    const run = args => sh(`${prog.inet ? INET_RUN : cc ? './sim' : 'opp_run -n .'} -u Cmdenv ${args.includes('express-mode') ? '' : `--cmdenv-express-mode=${prog.inet ? 'true' : 'false'}`} ${prog.args || ''} ${args} omnetpp.ini`, dir), r = run('');
     if (r.code !== 0) { judge(label, [['runs', false]], r.out); return; }
     let d = null;
     if (prog.inet) { const j = sh(`python3 ${__dirname}/read.py results`, dir); try { d = JSON.parse(j.out); } catch { judge(label, [['results can be read', false]], j.out); return; } }
     results[label] = d;
-    if (judge(label, prog.check(r.out, d, v.params), r.out)) for (const id of used) cover(id, prog.vary === id ? variant : 'default');
+    if (judge(label, prog.check(r.out, d, v.params, args => run(args).out), r.out)) for (const id of used) cover(id, prog.vary === id ? variant : 'default');
   } catch (e) { judge(label, [['can be checked', false]], String(e)); }
 });
 try { judge('comparison', compare(), ''); } catch (e) { judge('comparison', [['every run it needs is there', false]], String(e)); }

@@ -1,0 +1,174 @@
+# Compiles and runs the course's code examples in the real simulators.
+# It never publishes anything: static.yml does that, from main only.
+name: Test the code examples
+
+on:
+  push:
+    branches-ignore: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NS3_VERSION: "3.49"
+  OMNETPP_VERSION: "6.5.0"
+  INET_VERSION: "4.7.0"
+
+jobs:
+  snippets:
+    name: Snippet list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every snippet on the site is accounted for
+        run: node tests/check-manifest.js
+
+  ns3:
+    name: ns-3
+    needs: snippets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore the built ns-3
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ns-3
+          key: ns3-${{ env.NS3_VERSION }}-ubuntu-24.04-v1
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq g++ cmake ninja-build python3 python3-scipy git
+          g++ --version | head -1; cmake --version | head -1; df -h ~ | tail -1
+
+      - name: Build ns-3
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          git clone -q --depth 1 --branch "ns-$NS3_VERSION" https://gitlab.com/nsnam/ns-3-dev.git ~/ns-3
+          cd ~/ns-3
+          ./ns3 configure 2>&1 | tee ~/build.log
+          ./ns3 build 2>&1 | tee -a ~/build.log
+          du -sh ~/ns-3
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          [ -f ~/build.log ] || exit 0
+          echo "::error title=ns-3 build failed::$( (grep -iE 'error' ~/build.log | head -8; tail -8 ~/build.log) | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Save the built ns-3
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ns-3
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Check that ns-3 works
+        run: tests/ns3/smoke.sh ~/ns-3
+
+      - name: Run every ns-3 lesson
+        run: node tests/ns3/run-lessons.js ~/ns-3
+
+      - name: Run the ns-3 code the sandbox writes
+        run: node tests/run-sandbox.js ns3 ~/ns-3
+
+      - name: Try every ns-3 phrase in the phrasebook
+        run: node tests/run-phrases.js ns3 ~/ns-3
+
+  omnetpp:
+    name: OMNeT++ and INET
+    needs: snippets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore the built OMNeT++
+        id: omnetpp
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/omnetpp
+          key: omnetpp-${{ env.OMNETPP_VERSION }}-ubuntu-24.04-v1
+
+      - name: Restore the built INET
+        id: inet
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/inet
+          key: inet-${{ env.INET_VERSION }}-omnetpp-${{ env.OMNETPP_VERSION }}-ubuntu-24.04-v1
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq make pkg-config ccache clang lld bison flex perl gawk python3 python3-pip python3-venv python3-dev pipx libxml2-dev zlib1g-dev libdw-dev
+          clang++ --version | head -1; python3 --version; df -h ~ | tail -1
+
+      - name: Build OMNeT++
+        if: steps.omnetpp.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          echo OMNeT++ > ~/building
+          mkdir ~/omnetpp
+          curl -fsSL "https://github.com/omnetpp/omnetpp/releases/download/omnetpp-$OMNETPP_VERSION/omnetpp-$OMNETPP_VERSION-core.tgz" | tar xz -C ~/omnetpp --strip-components=1
+          cd ~/omnetpp
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r python/requirements.txt 2>&1 | tee ~/build.log
+          source setenv -q
+          ./configure WITH_QTENV=no WITH_OSG=no 2>&1 | tee -a ~/build.log
+          make -j4 MODE=release base 2>&1 | tee -a ~/build.log
+          du -sh ~/omnetpp; rm ~/building
+
+      - name: Save the built OMNeT++
+        if: steps.omnetpp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/omnetpp
+          key: ${{ steps.omnetpp.outputs.cache-primary-key }}
+
+      - name: Build INET
+        if: steps.inet.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          echo INET > ~/building
+          mkdir ~/inet
+          curl -fsSL "https://github.com/inet-framework/inet/releases/download/v$INET_VERSION/inet-$INET_VERSION-src.tgz" | tar xz -C ~/inet --strip-components=1
+          cd ~/omnetpp && source setenv -q
+          cd ~/inet && source setenv -q
+          make makefiles 2>&1 | tee ~/build.log
+          make -j4 MODE=release 2>&1 | tee -a ~/build.log
+          du -sh ~/inet; rm ~/building
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          [ -f ~/building ] || exit 0
+          echo "::error title=$(cat ~/building) build failed::$( (grep -iE 'error' ~/build.log | head -8; tail -12 ~/build.log) | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Save the built INET
+        if: steps.inet.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/inet
+          key: ${{ steps.inet.outputs.cache-primary-key }}
+
+      - name: Check that OMNeT++ and INET work
+        run: tests/omnetpp/smoke.sh ~/omnetpp ~/inet
+
+      - name: Run every OMNeT++ lesson
+        run: node tests/omnetpp/run-lessons.js ~/omnetpp ~/inet
+
+      - name: Run the OMNeT++ code the sandbox writes
+        run: node tests/run-sandbox.js omnetpp ~/omnetpp ~/inet
+
+      - name: Try every OMNeT++ phrase in the phrasebook
+        run: node tests/run-phrases.js omnetpp ~/omnetpp ~/inet

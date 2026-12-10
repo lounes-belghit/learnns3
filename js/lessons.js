@@ -207,6 +207,8 @@ network = EventsDemo
         inout port;
     submodules:
         // empty for now
+    connections allowunconnected:
+        // the port leads nowhere yet
 }`)] } },
   { n: 'Device', h: 'Add a network card', html: 'The <b>device</b> turns packets into bits on a wire. It knows its data rate and holds a queue for packets waiting their turn.',
     n_: 'A NetDevice is the card and its driver in one object.', o_: 'A gate is the socket on the edge of a module. Messages enter and leave only through gates.',
@@ -380,7 +382,8 @@ At time +2.00369s server sent 1024 bytes to
 # so there is no C++ of yours to compile.
 $ cd inet && source setenv
 $ cd ../mynet
-»$ inet -u Cmdenv omnetpp.ini`)] } },
+# -n . adds your own folder to the ones inet searches
+»$ inet -n . -u Cmdenv omnetpp.ini`)] } },
   { n: 'Check', h: 'Check yourself', html: '', build: () => ({ ...echo(5, 2, 1024), dur: 8 }),
     quiz: { q: 'The link is 1 Gbps with 50 ms of delay. You upgrade it to 10 Gbps. What happens to the round trip of a 1 kB packet?', opts: ['It becomes ten times shorter', 'It halves', 'It barely changes'], a: 2, why: 'At 1 Gbps the packet takes about 8 µs to send, against 50 ms to travel. Making 8 µs shorter cannot be noticed next to a 100 ms round trip.' } }
   ] },
@@ -475,6 +478,7 @@ void Txc::initialize()
     n_: 'Keep the EventId. You need it to cancel the timer.', o_: 'A self-message comes back through the same handleMessage(), so check which message you got.',
     build: () => { const pk = [], ev = [], hot = []; let t = 0; for (let k = 0; k < 5; k++) { const a = k % 2 ? 'toc' : 'tic', b = k % 2 ? 'tic' : 'toc', x = b === 'toc' ? 6 : 0; pk.push({ a, b, t, prop: .4, label: 'tictocMsg' }); ev.push([t, a + ' sends'], [t + .4, b + ' starts a 1 s timer']); pk.push({ path: [[x, 0, 1.1], [x - .9, 0, 1.9], [x, 0, 2.5], [x + .9, 0, 1.9], [x, 0, 1.1]], t: t + .4, prop: 1, c: 'ctl', label: 'timer' }); hot.push([b, t + .4, t + 1.4]); t += 1.4; } return { t0: 0, t1: t, unit: 's', dur: 11, pk, ev, hot }; },
     code: { n: ['tictoc.cc', J(`
+// add to the class: EventId m_timer;
 void TicToc::HandleRead(Ptr<Socket> socket)
 {
     Ptr<Packet> packet = socket->Recv();
@@ -496,7 +500,9 @@ void Txc::handleMessage(cMessage *msg)
   { n: 'Loss', h: 'One lost message ends the game', html: 'Now let toc lose some messages. The third one disappears, and since nothing else is scheduled, nothing will ever happen again. The run ends with an empty event list.',
     build: () => ({ t0: 0, t1: 4, unit: 's', dur: 8, pk: [0, 1, 2, 3, 4].map(k => ({ a: k % 2 ? 'toc' : 'tic', b: k % 2 ? 'tic' : 'toc', t: k * .4, prop: .4, label: k % 2 ? 'ack' : 'msg ' + (k / 2 + 1), c: k % 2 ? 'ack' : 'data', lost: k === 4 })), ev: [[0, 'tic sends msg 1'], [.8, 'tic sends msg 2'], [1.6, 'tic sends msg 3'], [1.82, 'msg 3 is lost'], [2.1, 'no events left']] }),
     code: { n: ['tictoc.cc', J(`
-// m_rng = CreateObject<UniformRandomVariable>();
+// add to the class:
+//   Ptr<UniformRandomVariable> m_rng =
+//       CreateObject<UniformRandomVariable>();
 void TicToc::HandleRead(Ptr<Socket> socket)
 {
     Ptr<Packet> packet = socket->Recv();
@@ -520,6 +526,7 @@ void Toc::handleMessage(cMessage *msg)
     knobs: [{ id: 'loss', label: 'Loss', min: 0, max: .6, step: .1, val: .2, fmt: v => Math.round(v * 100) + '%' }, { id: 'to', label: 'Timeout', min: .5, max: 3, step: .1, val: 1, fmt: v => num(v, 1) + ' s' }],
     build: p => { const s = stopAndWait({ loss: p.loss, timeout: p.to }); return { t0: 0, t1: 12, unit: 's', dur: 22, pk: s.pk, ev: s.ev, metrics: t => [['Messages sent', s.pk.filter(k => k.a === 'tic' && k.t <= t).length], ['Lost', s.pk.filter(k => k.lost && k.t + .22 <= t).length], ['Arrived twice', s.late ? 'yes' : 'no']], result: p.to < .8 ? `Too eager: the timer beats the ack. Tic sent ${s.sent} messages in 12 s and the link is flooded with copies.` : `${s.good} messages delivered in 12 s using ${s.sent} transmissions.` }; },
     code: { n: ['tictoc.cc', p => J(`
+// add to the class: EventId m_timeout;
 void TicToc::SendMsg()
 {
     m_socket->Send(Create<Packet>(100));
@@ -533,6 +540,9 @@ void TicToc::HandleRead(Ptr<Socket> socket)
 »    Simulator::Cancel(m_timeout);
     SendMsg();       // next message
 }`)], o: ['tic.cc', p => J(`
+// the class holds cMessage *message, *timeoutEvent;
+// write sendCopyOf() and generateNewMessage() yourself,
+// or copy them from OMNeT++'s samples/tictoc/txc9.cc
 void Tic::handleMessage(cMessage *msg)
 {
     if (msg == timeoutEvent) {
@@ -576,6 +586,7 @@ source.pppg++ <--> { datarate = 100Mbps; } <--> router.pppg++;
 »*.router.ppp[1].queue.typename = "DropTailQueue"
 »*.router.ppp[1].queue.packetCapacity = 8`)] } },
   { n: 'Full', h: 'No room left', html: 'The tray has eight places. A packet that finds them all taken is dropped, whatever it carries. This rule is called <b>drop-tail</b>.',
+    n_: 'If this callback stays silent while packets go missing, a second queue is dropping them. Step 4 shows how to remove it.', o_: 'The queue module counts its own drops, so there is nothing to write in C++.',
     build: () => queueTl(queueSim({ n: 16, burst: Array.from({ length: 16 }, (_, k) => 1 + k * .55), cap: 8 }), 8, 28, 12),
     code: { n: ['bottleneck.cc', J(`
 »void OnDrop(Ptr<const Packet> packet)
@@ -615,15 +626,16 @@ bottleneck.SetQueue("ns3::DropTailQueue",
 »*.router.ppp[1].queue.packetCapacity = ${p.cap}`)] },
     n_: 'This source switches on and off at random, so packets come in bursts. The animation spaces each packet at random, so its figures will differ from this script’s.', o_: 'sendInterval is volatile: a new random value is drawn for every packet.' },
   { n: 'The trap', h: 'The queue you did not ask for', html: 'You set the queue to 8 packets, yet ns-3 reports no drops and large delays. The reason: assigning an IP address also installs a <b>second queue</b> above the device, and it is much bigger.',
-    n_: 'Ipv4AddressHelper::Assign adds the default traffic control layer. Remove it after assigning addresses when you want only the device queue.', o_: 'INET’s PppInterface has a single queue, holding 10,000 packets unless you say otherwise. It rarely drops, so set packetCapacity yourself.',
+    n_: 'Ipv4AddressHelper::Assign adds this queue to any device that can tell the layer above to pause. Turn that signal off before installing the device and only the device queue remains.', o_: 'INET’s PppInterface has a single queue, holding 10,000 packets unless you say otherwise. It rarely drops, so set packetCapacity yourself.',
     nodes: () => ({ q: { ...trayOf(5), x: 5.3, label: 'device queue' }, q2: { ...trayOf(8), x: 1.5, label: 'traffic control', info: ['A queue disc from the traffic control layer (FqCoDel by default).', 'Not present in INET’s PppInterface by default.'] } }),
     build: () => { const s = queueSim({ n: 14, burst: Array.from({ length: 14 }, (_, k) => 1 + k * .6), cap: 99 }), tl = queueTl(s, 5, 26, 12), w = t => s.pk.filter(p => p.t <= t && p.s > t); return { ...tl, metrics: t => [['Device queue', Math.min(5, w(t).length) + ' of 5'], ['Traffic control', Math.max(0, w(t).length - 5)], ['Dropped', 0]], draw: (i, t, N) => w(t).slice(0, 13).map((p, k) => [p, k]).reverse().map(([p, k]) => { const q = traySlot(k < 5 ? N.q : N.q2, k < 5 ? k : k - 5); return i.prism(q[0], q[1], q[2], .36, .8, .34, k < 5 ? 'yellow' : 'sky'); }).join('') }; },
     code: { n: ['bottleneck.cc', J(`
-Ipv4InterfaceContainer ifs = address.Assign(devices);
+// Must come before Install(). Assign() then adds no
+// second queue, and the full device drops packets itself.
+»bottleneck.DisableFlowControl();
 
-»// Assign() installed a queue disc. Take it out.
-»TrafficControlHelper tch;
-»tch.Uninstall(devices);`)], o: ['omnetpp.ini', J(`
+NetDeviceContainer devices =
+    bottleneck.Install(router, sink);`)], o: ['omnetpp.ini', J(`
 # The default is 10000 packets
 »**.ppp[*].queue.packetCapacity = 8`)] } },
   { n: 'Check', h: 'Check yourself', html: '', build: () => queueTl(queueSim({ n: 120, load: 1.1, cap: 8, seed: 4, until: 58 }), 8, 60, 22),
@@ -682,6 +694,7 @@ transmit();
   { n: 'Hidden', h: 'When listening does not help', html: 'Move A and C apart. B hears both, but they cannot hear each other: each circle stops short of the other station. C listens, hears silence, and transmits over A. At B both frames are ruined.', nodes: () => FAR,
     build: () => ({ t0: 0, t1: 2600, unit: 'µs', dur: 8, waves: [{ at: 'A', t: 100, d: 1500, r: R, label: 'A sends' }, { at: 'C', t: 800, d: 1500, r: R, label: 'C sends', c: 'bad' }], ev: [[100, 'A starts sending'], [800, 'C hears silence and starts too'], [1600, 'B could not read either frame']], draw: (i, t) => { if (t < 800 || t > 2300) return ''; const c = i.p(FAR.B.x, FAR.B.y, 1.75); return i.pill(c[0], c[1] - 18, 'collision', { fill: '#ff7a5c', fs: i.small ? 13 : 16 }); }, metrics: t => [['Channel at C', t < 800 ? 'sounds quiet' : 'sending'], ['Channel at B', t < 100 || t > 2300 ? 'quiet' : t < 800 || t > 1600 ? 'one signal' : 'two signals']] }),
     code: { n: ['hidden.cc', J(`
+// needs #include "ns3/propagation-module.h"
 // 200 dB of loss means "cannot hear"
 Ptr<MatrixPropagationLossModel> loss =
     CreateObject<MatrixPropagationLossModel>();
@@ -693,6 +706,10 @@ Ptr<MatrixPropagationLossModel> loss =
 // nothing between a and c: they are hidden`)], o: ['omnetpp.ini', J(`
 *.host*.wlan[*].radio.signalAnalogRepresentation = "unitDisk"
 »*.host*.wlan[*].radio.transmitter.analogModel.communicationRange = 300m
+
+# Hidden stations can start at the same instant.
+# INET stops with an error unless you allow it.
+»*.radioMedium.sameTransmissionStartTimeCheck = "ignore"
 
 # A and C are 500 m apart, with B in the middle
 »*.hostA.mobility.initialX = 0m
@@ -713,7 +730,7 @@ Ptr<MatrixPropagationLossModel> loss =
   { n: 'Try it', h: 'Is asking worth it?', html: 'RTS and CTS take time on the air as well. A and C both send as fast as they can, hidden from each other. Compare small frames with large ones, with the request on and off.', nodes: () => FAR,
     knobs: [{ id: 'bytes', label: 'Frame payload', min: 100, max: 2000, step: 100, val: 1500, fmt: v => v + ' B' }, { id: 'rts', label: 'RTS/CTS', opts: [0, 1], val: 0, fmt: v => v ? 'on' : 'off' }],
     build: p => { const h = hiddenSim({ ...p, until: 14000 }), on = hiddenSim({ bytes: p.bytes, rts: 1, until: 3e6 }).mbps, off = hiddenSim({ bytes: p.bytes, rts: 0, until: 3e6 }).mbps; return { t0: 0, t1: 14000, unit: 'µs', dur: 20, waves: h.log.map(e => ({ at: e.at, t: e.t, d: e.d, r: R, label: e.what, c: e.bad ? 'bad' : e.what === 'ACK' ? 'ack' : e.what === 'data' ? 'data' : 'ctl' })), ev: h.log.filter(e => e.bad).map(e => [e.t, `${e.at}: ${e.what} collides`]), metrics: () => [['RTS/CTS off', num(off, 1) + ' Mbps'], ['RTS/CTS on', num(on, 1) + ' Mbps']], result: Math.abs(on - off) < .15 ? 'About even at this size.' : on > off ? `Asking first wins by ${Math.round((on / off - 1) * 100)}%: a collision would waste a long frame.` : `Asking first costs ${Math.round((1 - on / off) * 100)}%: these frames are short, so collisions are cheap.` }; },
-    n_: 'A simplified model at 6 Mbps. ns-3 ships the full version as examples/wireless/wifi-hidden-terminal.cc.', o_: 'A simplified model at 6 Mbps. INET ships the full version as the showcase wireless/hiddennode.',
+    n_: 'A simplified model at 6 Mbps, and kinder than the real thing: with 1500 B frames ns-3.49 carries 1.7 Mbps without the request and 5.0 Mbps with it. ns-3 ships a full version as examples/wireless/wifi-hidden-terminal.cc.', o_: 'A simplified model at 6 Mbps, and kinder than the real thing: with 1500 B frames INET 4.7 carries 2.0 Mbps without the request and 4.4 Mbps with it. INET ships a full version as the showcase wireless/hiddennode.',
     code: { n: ['hidden.cc', p => J(`
 »UintegerValue threshold(${p.rts ? 100 : 65535});   // RTS/CTS ${p.rts ? 'on' : 'off'}
 Config::SetDefault(
@@ -770,7 +787,8 @@ simple Sink
         input in;
 }
 
-// Sink.cc
+// Sink.cc, with simsignal_t delaySignal in the class and
+// delaySignal = registerSignal("delay") in initialize()
 void Sink::handleMessage(cMessage *msg)
 {
 »    emit(delaySignal, simTime() - msg->getCreationTime());

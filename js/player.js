@@ -9,7 +9,7 @@ const dots = s => esc(s).replace(/([.:])(?=\w)/g, '$1<wbr>');
 function highlight(src) {
   return src.replace(/\n+$/, '').split('\n').map(l => {
     const on = l.startsWith('»'); if (on) l = l.slice(1);
-    const re = /(\/\/.*$|(?:^|\s)#(?!include).*$)|("(?:[^"\\]|\\.)*")|\b(class|public|protected|private|void|int|bool|double|auto|const|return|if|else|while|for|new|delete|override|true|false|using|namespace|simple|module|network|gates|submodules|connections|parameters|input|output|inout|import|from|print)\b|\b(\d+(?:\.\d+)?)(?=\b|[a-zA-Z])/g;
+    const re = /((?<!:)\/\/.*$|(?:^|\s)#(?!include).*$)|("(?:[^"\\]|\\.)*")|\b(class|public|protected|private|void|int|bool|double|auto|const|return|if|else|while|for|new|delete|override|true|false|using|namespace|simple|module|network|gates|submodules|connections|parameters|input|output|inout|import|from|print)\b|\b(\d+(?:\.\d+)?)(?=\b|[a-zA-Z])/g;
     let o = '', k = 0, m;
     while ((m = re.exec(l))) { o += dots(l.slice(k, m.index)) + `<i class="${m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n'}">${esc(m[0])}</i>`; k = m.index + m[0].length; }
     return `<span class="ln${on ? ' on' : ''}">${o + dots(l.slice(k)) || ' '}</span>`;

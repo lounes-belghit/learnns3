@@ -475,6 +475,7 @@ void Txc::initialize()
     n_: 'Keep the EventId. You need it to cancel the timer.', o_: 'A self-message comes back through the same handleMessage(), so check which message you got.',
     build: () => { const pk = [], ev = [], hot = []; let t = 0; for (let k = 0; k < 5; k++) { const a = k % 2 ? 'toc' : 'tic', b = k % 2 ? 'tic' : 'toc', x = b === 'toc' ? 6 : 0; pk.push({ a, b, t, prop: .4, label: 'tictocMsg' }); ev.push([t, a + ' sends'], [t + .4, b + ' starts a 1 s timer']); pk.push({ path: [[x, 0, 1.1], [x - .9, 0, 1.9], [x, 0, 2.5], [x + .9, 0, 1.9], [x, 0, 1.1]], t: t + .4, prop: 1, c: 'ctl', label: 'timer' }); hot.push([b, t + .4, t + 1.4]); t += 1.4; } return { t0: 0, t1: t, unit: 's', dur: 11, pk, ev, hot }; },
     code: { n: ['tictoc.cc', J(`
+// add to the class: EventId m_timer;
 void TicToc::HandleRead(Ptr<Socket> socket)
 {
     Ptr<Packet> packet = socket->Recv();
@@ -496,7 +497,9 @@ void Txc::handleMessage(cMessage *msg)
   { n: 'Loss', h: 'One lost message ends the game', html: 'Now let toc lose some messages. The third one disappears, and since nothing else is scheduled, nothing will ever happen again. The run ends with an empty event list.',
     build: () => ({ t0: 0, t1: 4, unit: 's', dur: 8, pk: [0, 1, 2, 3, 4].map(k => ({ a: k % 2 ? 'toc' : 'tic', b: k % 2 ? 'tic' : 'toc', t: k * .4, prop: .4, label: k % 2 ? 'ack' : 'msg ' + (k / 2 + 1), c: k % 2 ? 'ack' : 'data', lost: k === 4 })), ev: [[0, 'tic sends msg 1'], [.8, 'tic sends msg 2'], [1.6, 'tic sends msg 3'], [1.82, 'msg 3 is lost'], [2.1, 'no events left']] }),
     code: { n: ['tictoc.cc', J(`
-// m_rng = CreateObject<UniformRandomVariable>();
+// add to the class:
+//   Ptr<UniformRandomVariable> m_rng =
+//       CreateObject<UniformRandomVariable>();
 void TicToc::HandleRead(Ptr<Socket> socket)
 {
     Ptr<Packet> packet = socket->Recv();
@@ -520,6 +523,7 @@ void Toc::handleMessage(cMessage *msg)
     knobs: [{ id: 'loss', label: 'Loss', min: 0, max: .6, step: .1, val: .2, fmt: v => Math.round(v * 100) + '%' }, { id: 'to', label: 'Timeout', min: .5, max: 3, step: .1, val: 1, fmt: v => num(v, 1) + ' s' }],
     build: p => { const s = stopAndWait({ loss: p.loss, timeout: p.to }); return { t0: 0, t1: 12, unit: 's', dur: 22, pk: s.pk, ev: s.ev, metrics: t => [['Messages sent', s.pk.filter(k => k.a === 'tic' && k.t <= t).length], ['Lost', s.pk.filter(k => k.lost && k.t + .22 <= t).length], ['Arrived twice', s.late ? 'yes' : 'no']], result: p.to < .8 ? `Too eager: the timer beats the ack. Tic sent ${s.sent} messages in 12 s and the link is flooded with copies.` : `${s.good} messages delivered in 12 s using ${s.sent} transmissions.` }; },
     code: { n: ['tictoc.cc', p => J(`
+// add to the class: EventId m_timeout;
 void TicToc::SendMsg()
 {
     m_socket->Send(Create<Packet>(100));

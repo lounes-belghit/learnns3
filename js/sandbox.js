@@ -16,6 +16,8 @@ function sandboxRun(net) {
 }
 function sandboxNs3(n) {
   const ix = id => n.nodes.findIndex(v => v.id === id), to = n.links.findIndex(l => l.a === n.to || l.b === n.to), side = to >= 0 && n.links[to].b === n.to ? 1 : 0;
+  /* ns-3 would happily route through a host that has two links. A high cost keeps traffic on the routers. */
+  const ends = n.nodes.filter(v => v.k !== 'router').map(v => n.links.flatMap((l, k) => l.a === v.id ? [[k, 0]] : l.b === v.id ? [[k, 1]] : [])).filter(e => e.length > 1).flat();
   return `#include "ns3/applications-module.h"
 #include "ns3/core-module.h"
 #include "ns3/internet-module.h"
@@ -45,7 +47,9 @@ ${n.links.map((l, k) => `
     address.SetBase("10.1.${k + 1}.0", "255.255.255.0");
     auto if${k} = address.Assign(dev${k});`).join('\n')}
 
-    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
+${ends.length ? `    // keep traffic from passing through hosts
+${ends.map(([k, i]) => `    if${k}.SetMetric(${i}, 100);`).join('\n')}
+` : ''}    Ipv4GlobalRoutingHelper::PopulateRoutingTables();
 
 »    UdpServerHelper server(9);
 »    server.Install(nodes.Get(${ix(n.to)})).Start(Seconds(0));
@@ -119,7 +123,7 @@ function sandboxView(root) {
     $('.result', root).textContent = !r ? (hosts.length < 2 ? 'Add at least two hosts.' : `There is no path from ${net.from} to ${net.to}. Traffic is forwarded by routers, not by hosts.`) : last[1] - last[0] > (first[1] - first[0]) * 1.2 ? `A queue is building: packet 1 took ${num(first[1] - first[0])} ms, packet ${net.count} took ${num(last[1] - last[0])} ms. The slowest link is ${r.slow.from} to ${r.slow.to}.` : `Every packet takes about ${num(first[1] - first[0])} ms over ${r.hops.length} ${r.hops.length === 1 ? 'hop' : 'hops'}. No queue builds up.`;
     code(); buttons();
   }
-  const code = () => { const ok = net.links.length && net.from && net.to; $('.dialect', root).innerHTML = ok ? codeBlock(lang() === 'o' ? 'Sandbox.ned and omnetpp.ini' : 'scratch/sandbox.cc', lang() === 'o' ? sandboxOmnet(net) : sandboxNs3(net)) : ''; };
+  const code = () => { const ok = net.from && net.to && route(net.nodes, net.links, net.from, net.to); $('.dialect', root).innerHTML = ok ? codeBlock(lang() === 'o' ? 'Sandbox.ned and omnetpp.ini' : 'scratch/sandbox.cc', lang() === 'o' ? sandboxOmnet(net) : sandboxNs3(net)) : ''; };
   const buttons = () => { const b = $('#link', root); b.textContent = linking ? 'Cancel link' : 'Add link'; b.setAttribute('aria-pressed', linking); b.disabled = net.nodes.length < 2; $('#del', root).disabled = !sel || linking; $('.stage', root).classList.toggle('linking', linking); hint(linking ? first ? `Now choose the device to link ${first} to.` : 'Choose the first device.' : sel ? `${sel} is selected. Drag it to move it, or press Add link or Delete.` : 'Press Add link to join two devices, or drag a device to move it.'); };
   const joined = (a, b) => net.links.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
   const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'g'); ghost.setAttribute('class', 'ghost'); st.svg.append(ghost);

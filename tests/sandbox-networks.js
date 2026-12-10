@@ -25,6 +25,8 @@ const NETWORKS = {
   'shortcut through a host': net([['h1', 'r1'], ['r1', 'h3'], ['h3', 'r4'], ['r1', 'r2'], ['r2', 'r3'], ['r3', 'r4'], ['r4', 'h2']]),
   'destination with two links': net([['r3', 'h2'], ['h1', 'r1'], ['r1', 'h2'], ['r1', 'r2'], ['r2', 'r3']]),
   'source with two links': net([['h1', 'r1'], ['r1', 'r2'], ['r2', 'h2'], ['h1', 'r3'], ['r3', 'h2']]),
+  'two equal ways, slow one first': net([['h1', 'r1'], ['r1', 'r2', 1, 5], ['r1', 'r3', 100, 1], ['r2', 'r4', 1, 5], ['r3', 'r4', 100, 1], ['r4', 'h2']]),
+  'two equal ways, fast one first': net([['h1', 'r1'], ['r1', 'r3', 100, 1], ['r1', 'r2', 1, 5], ['r3', 'r4', 100, 1], ['r2', 'r4', 1, 5], ['r4', 'h2']]),
   'a device nobody linked': net([['h1', 'r1'], ['r1', 'h2']], { alone: ['h5', 'r7'] }),
 };
 { // Random networks, always the same ones. Keep those where traffic can get through.

@@ -43,7 +43,7 @@ main()
     UdpEchoServerHelper server(9);
     ApplicationContainer serverApps = server.Install(nodes.Get(1));
     serverApps.Start(Seconds(1));
-    serverApps.Get(0)->TraceConnectWithoutContext("Rx", MakeCallback(&OnRx));
+    serverApps.Get(0)->TraceConnectWithoutContext("RxWithoutAddress", MakeCallback(&OnRx));
 
     UdpEchoClientHelper client(interfaces.GetAddress(1), 9);
     client.SetAttribute("MaxPackets", UintegerValue(1));

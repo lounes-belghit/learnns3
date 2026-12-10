@@ -1,0 +1,65 @@
+# Compiles and runs the course's code examples in the real simulators.
+# It never publishes anything: static.yml does that, from main only.
+name: Test the code examples
+
+on:
+  push:
+    branches-ignore: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NS3_VERSION: "3.49"
+
+jobs:
+  ns3:
+    name: ns-3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore the built ns-3
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ns-3
+          key: ns3-${{ env.NS3_VERSION }}-ubuntu-24.04-v1
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq g++ cmake ninja-build python3 git
+          g++ --version | head -1; cmake --version | head -1; df -h ~ | tail -1
+
+      - name: Build ns-3
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          git clone -q --depth 1 --branch "ns-$NS3_VERSION" https://gitlab.com/nsnam/ns-3-dev.git ~/ns-3
+          cd ~/ns-3
+          ./ns3 configure 2>&1 | tee ~/build.log
+          ./ns3 build 2>&1 | tee -a ~/build.log
+          du -sh ~/ns-3
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          [ -f ~/build.log ] || exit 0
+          echo "::error title=ns-3 build failed::$( (grep -iE 'error' ~/build.log | head -8; tail -8 ~/build.log) | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+
+      - name: Save the built ns-3
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ns-3
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Check that ns-3 works
+        run: tests/ns3/smoke.sh ~/ns-3

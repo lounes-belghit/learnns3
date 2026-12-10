@@ -74,6 +74,8 @@ function compare(out) {
   ];
   for (const [bytes, on, off] of [[100, h('bytes=100,rts=1'), h('bytes=100,rts=0')], [1500, wifi(out['hidden-rts default']).mbps, h('default')], [2000, h('bytes=2000,rts=1'), h('bytes=2000,rts=0')]])
     rows.push([`RTS/CTS at ${bytes} B: same winner as the page (ns-3 on ${on} off ${off}, page on ${page(bytes, 1).toFixed(2)} off ${page(bytes, 0).toFixed(2)} Mbps)`, (on > off) === (page(bytes, 1) > page(bytes, 0))]);
+  const quoted = nums(fs.readFileSync(path.join(__dirname, '../../js/lessons.js'), 'utf8'), /ns-3\.49 carries ([\d.]+) Mbps without the request and ([\d.]+) Mbps with it/);
+  rows.push(['the ns-3 figures quoted in the Wi-Fi lesson are what ns-3 gives', near(quoted[0], h('default'), .051) && near(quoted[1], wifi(out['hidden-rts default']).mbps, .051)]);
   return rows;
 }
 
@@ -99,7 +101,9 @@ for (const [name, prog] of Object.entries(PROGRAMS)) {
 }
 const times = [], clock = what => times.push(`${what} at ${Math.round((Date.now() - started) / 1000)} s`);
 const started = Date.now();
-const build = sh('cmake -S . -B cmake-cache && cmake --build cmake-cache -j 4 -- -k 0');
+// Build through ./ns3: calling cmake to configure directly changes its settings and
+// recompiles all of ns-3. If something fails, go on and build whatever else can be built.
+const build = sh('./ns3 build 2>&1 || cmake --build cmake-cache -j 4 -- -k 0 2>&1');
 const log = build.out + build.err;
 
 clock(`compiled (${(log.match(/Building CXX/g) || []).length} files, ${(log.match(/Building CXX object src/g) || []).length} of them ns-3's own)`);

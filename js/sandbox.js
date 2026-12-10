@@ -136,6 +136,7 @@ function sandboxView(root) {
     sel = id || null; st.pause(); draw();
   };
   st.inspect = () => { };
+  st.escape = () => { if (linking) { stopLink(); buttons(); } }; /* Esc anywhere on the page, see app.js */
   let drag = null;
   const pos = e => { const r = st.svg.getBoundingClientRect(); return st.iso.inv(e.clientX - r.left, e.clientY - r.top); };
   st.svg.onpointerdown = e => { const g = e.target.closest('[data-node]'); if (!g) { pick(null); return; } e.preventDefault(); if (linking) { linkPick(g.dataset.node); return; } const v = node(g.dataset.node), p = pos(e); drag = { v, dx: v.x - p[0], dy: v.y - p[1], moved: false }; st.svg.setPointerCapture(e.pointerId); };
@@ -153,6 +154,5 @@ function sandboxView(root) {
     if (b.dataset.cut) { net.links.splice(+b.dataset.cut, 1); draw(); }
   };
   root.onchange = e => { if (page !== 'sandbox') return; const d = e.target.dataset, v = e.target.value; if (d.f) net[d.f] = d.f === 'from' || d.f === 'to' ? v : +v; else if (d.p) net.links[+d.k][d.p] = +v; else if (d.new) { pair[+d.new] = v; draw(); return; } else return; draw({ play: true }); };
-  root.onkeydown = e => { if (page === 'sandbox' && linking && e.key === 'Escape') { stopLink(); buttons(); } };
   learnView.relang = code; draw({ play: true });
 }

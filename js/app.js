@@ -12,6 +12,7 @@
   $$('[data-lang]').forEach(b => b.onclick = () => { store.set('lang', b.dataset.lang); paint(); learnView.relang?.(); });
   $('#theme').onclick = () => { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches, t = dark ? 'light' : 'dark'; r.dataset.theme = t; try { localStorage.setItem('simbench.theme', t); } catch { } };
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && stage?.escape) { stage.escape(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,select,textarea,pre,[role=slider]') || !stage) return;
     const on = e.target.closest('button,a,summary');
     if (page !== 'sandbox' && e.key === 'ArrowRight') $('#next')?.click();

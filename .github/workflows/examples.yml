@@ -20,8 +20,18 @@ env:
   INET_VERSION: "4.7.0"
 
 jobs:
+  snippets:
+    name: Snippet list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every snippet on the site is accounted for
+        run: node tests/check-manifest.js
+
   ns3:
     name: ns-3
+    needs: snippets
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -68,6 +78,7 @@ jobs:
 
   omnetpp:
     name: OMNeT++ and INET
+    needs: snippets
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:

@@ -157,3 +157,6 @@ jobs:
 
       - name: Check that OMNeT++ and INET work
         run: tests/omnetpp/smoke.sh ~/omnetpp ~/inet
+
+      - name: Run every OMNeT++ lesson
+        run: node tests/omnetpp/run-lessons.js ~/omnetpp ~/inet

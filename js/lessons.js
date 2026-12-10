@@ -537,6 +537,9 @@ void TicToc::HandleRead(Ptr<Socket> socket)
 »    Simulator::Cancel(m_timeout);
     SendMsg();       // next message
 }`)], o: ['tic.cc', p => J(`
+// the class holds cMessage *message, *timeoutEvent;
+// write sendCopyOf() and generateNewMessage() yourself,
+// or copy them from OMNeT++'s samples/tictoc/txc9.cc
 void Tic::handleMessage(cMessage *msg)
 {
     if (msg == timeoutEvent) {
@@ -777,7 +780,8 @@ simple Sink
         input in;
 }
 
-// Sink.cc
+// Sink.cc, with simsignal_t delaySignal in the class and
+// delaySignal = registerSignal("delay") in initialize()
 void Sink::handleMessage(cMessage *msg)
 {
 »    emit(delaySignal, simTime() - msg->getCreationTime());

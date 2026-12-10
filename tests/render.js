@@ -5,6 +5,7 @@
 //   member CODE   add CODE to the end of the class, as the lesson tells the learner to
 //   before TEXT   keep only the lines above the first one containing TEXT
 //   from TEXT     keep that line and everything after it
+//   after TEXT    keep only the lines below it
 // Anything that does not match is an error, so a trim can never silently do nothing.
 function trim(text, op, id) {
   const [, verb, arg] = op.match(/^(\w+)\s+(.+)$/) || [], lines = text.split('\n');
@@ -17,6 +18,7 @@ function trim(text, op, id) {
   if (verb === 'member') { const i = find(l => l === '};'); return [...lines.slice(0, i), '    ' + arg, ...lines.slice(i)].join('\n'); }
   if (verb === 'before') return lines.slice(0, find(l => l.includes(arg))).join('\n');
   if (verb === 'from') return lines.slice(find(l => l.includes(arg))).join('\n');
+  if (verb === 'after') return lines.slice(find(l => l.includes(arg)) + 1).join('\n');
   throw new Error(`${id}: unknown trim "${op}"`);
 }
 

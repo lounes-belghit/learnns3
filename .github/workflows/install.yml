@@ -1,0 +1,28 @@
+# Follows the site's install instructions on a bare Ubuntu. Slow (it builds everything from
+# source), so it runs only when those instructions or this test change, or by hand.
+name: Test the install commands
+
+on:
+  push:
+    branches-ignore: ["main"]
+    paths: ["js/phrasebook.js", "tests/install/**", ".github/workflows/install.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [ns3, omnetpp]
+    name: Install ${{ matrix.what }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; df -h / | tail -1
+      - name: Follow the instructions
+        run: tests/install/run.sh ${{ matrix.what }}

@@ -82,6 +82,9 @@ jobs:
       - name: Run the ns-3 code the sandbox writes
         run: node tests/run-sandbox.js ns3 ~/ns-3
 
+      - name: Try every ns-3 phrase in the phrasebook
+        run: node tests/run-phrases.js ns3 ~/ns-3
+
   omnetpp:
     name: OMNeT++ and INET
     needs: snippets
@@ -166,3 +169,6 @@ jobs:
 
       - name: Run the OMNeT++ code the sandbox writes
         run: node tests/run-sandbox.js omnetpp ~/omnetpp ~/inet
+
+      - name: Try every OMNeT++ phrase in the phrasebook
+        run: node tests/run-phrases.js omnetpp ~/omnetpp ~/inet

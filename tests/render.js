@@ -6,6 +6,7 @@
 //   before TEXT   keep only the lines above the first one containing TEXT
 //   from TEXT     keep that line and everything after it
 //   after TEXT    keep only the lines below it
+//   swap A => B   put a real name where the phrasebook has a stand-in
 // Anything that does not match is an error, so a trim can never silently do nothing.
 function trim(text, op, id) {
   const [, verb, arg] = op.match(/^(\w+)\s+(.+)$/) || [], lines = text.split('\n');
@@ -19,6 +20,7 @@ function trim(text, op, id) {
   if (verb === 'before') return lines.slice(0, find(l => l.includes(arg))).join('\n');
   if (verb === 'from') return lines.slice(find(l => l.includes(arg))).join('\n');
   if (verb === 'after') return lines.slice(find(l => l.includes(arg)) + 1).join('\n');
+  if (verb === 'swap') { const [a, b] = arg.split(' => '); if (!text.includes(a)) throw new Error(`${id}: "${op}" matches nothing`); return text.replace(a, b); }
   throw new Error(`${id}: unknown trim "${op}"`);
 }
 

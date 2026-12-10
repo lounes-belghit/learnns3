@@ -29,12 +29,13 @@ const PHRASES = [
     ['Print a message', 'NS_LOG_INFO("got " << n);', 'EV << "got " << n << "\\n";'],
     ['Announce a measurement', 'TracedCallback', 'emit(signal, value);'],
     ['Listen to it', 'TraceConnectWithoutContext(\n    "Tx", MakeCallback(&Fn));', '@statistic[x](record=mean,vector);'],
-    ['Delay and loss per flow', 'FlowMonitorHelper', 'the app’s rcvdPkLifetime statistic (INET)'],
+    ['Delay and loss per flow', 'FlowMonitorHelper', 'UdpSink records endToEndDelay and\npacketReceived (INET)'],
     ['Capture for Wireshark', 'p2p.EnablePcapAll("name");', '*.host.numPcapRecorders = 1\n*.host.pcapRecorder[0].pcapFile =\n    "results/host.pcap"'],
     ['Next independent run', '--RngRun=2', 'repeat = 10']]]
 ];
 const INSTALL = {
-  n: ['ns-3.49 on Linux', `# Needs a C++ compiler, CMake, Python 3 and git
+  n: ['ns-3.49 on Linux', `# Needs g++ 11, CMake 3.25, Python 3.10 (or newer),
+# make or Ninja, and git
 git clone https://gitlab.com/nsnam/ns-3-dev.git
 cd ns-3-dev
 git checkout -b my-ns-3.49 ns-3.49
@@ -43,13 +44,16 @@ git checkout -b my-ns-3.49 ns-3.49
 ./ns3 build
 ./ns3 run first`],
   o: ['OMNeT++ and INET on Linux', `# opp_env downloads matching versions of both
-# and builds them. It needs the Nix package manager.
+# and builds them. It needs Python 3 and the Nix
+# package manager: https://nixos.org/download
+python3 -m venv ~/opp && source ~/opp/bin/activate
 pip install opp-env
 mkdir workspace && cd workspace
 opp_env init
 opp_env install inet-latest
 
 # open a shell where both are ready to use
+# (in a new terminal, run the source command above first)
 opp_env shell inet-latest`]
 };
 function phrasebookView(root) {

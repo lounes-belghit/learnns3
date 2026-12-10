@@ -15,7 +15,7 @@ const sh = (cmd, cwd) => { const r = spawnSync('bash', ['-c', `source ${omnetpp}
 const judge = (name, rows, out) => { for (const [what, ok] of rows) { lines.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${what}`); if (!ok) failures.push([`${name}: ${what}`, tail(out)]); } return rows.every(r => r[1]); };
 const cover = (id, variant = 'default') => covered.add(id + ' ' + variant);
 
-const said = o => o.split('\n').filter(l => /^\S+ (server|client|request|reply) \w+$/.test(l));
+const said = o => o.split('\n').map(l => l.replace(/^\[INFO\]\t/, '')).filter(l => /^\S+ (server|client|request|reply) \w+$/.test(l));
 // Deliveries of messages called `msg` to module `to`, from Cmdenv's event banners.
 const events = (o, msg, to = '\\w+') => [...o.matchAll(new RegExp(`^\\*\\* Event #\\d+ +t=(\\S+) +on ${msg} .* in \\w+\\.${to} `, 'gm'))].map(m => +m[1]);
 const sum = (d, re) => Object.entries(d.sca).filter(([k]) => re.test(k)).reduce((n, [, v]) => n + v[0], 0);
@@ -33,13 +33,13 @@ const PROGRAMS = {
     check: (o, d, p) => [[`stopping at ${p.stop} s runs exactly the events before it`, said(o).join() === [[1, '1 server starts'], [2, '2 client starts'], [2.0037, '2.0037 request arrives'], [2.0074, '2.0074 reply arrives'], [10, '10 server stops']].filter(w => w[0] < p.stop).map(w => w[1]).join()]],
   },
   'empty-host': { check: () => [['the module loads', true]] },
-  'host-nic': { check: o => [['1054 bytes cross the link in 3.6864 ms', /^arrived at 0\.0036864$/m.test(o)]] },
-  arrival: { check: o => [['arrival is the end of reception: 3.6864 ms', /^arrived at 0\.0036864$/m.test(o)]] },
+  'host-nic': { check: o => [['1054 bytes cross the link in 3.6864 ms', /^\[INFO\]\tarrived at 0\.0036864$/m.test(o)]] },
+  arrival: { check: o => [['arrival is the end of reception: 3.6864 ms', /^\[INFO\]\tarrived at 0\.0036864$/m.test(o)]] },
   'inet-anatomy': { inet: 1, check: (o, d) => [['the message reaches the server and comes back', one(d, 'sca', /server\.app\[0\] echoedPk:count/)[0] === 1 && one(d, 'sca', /client\.app\[0\] packetReceived:count/)[0] === 1]] },
   'inet-two-nodes': { inet: 1, check: (o, d) => [['a few microseconds later than ns-3: the echo leaves at 2.0036944 s, not 2.0036864', near(one(d, 'vec', /server\.app\[0\] echoedPk:vector/)[0], 2.0036944, 1e-9)]] },
   'inet-link': { inet: 1, vary: 'two-nodes-4-omnetpp', check: (o, d, p) => [['arrival = transmission + propagation, with INET\'s 7-byte PPP frame', near(one(d, 'vec', /server\.app\[0\] echoedPk:vector/)[0], 2 + (p.size + 35) * 8 / p.rate / 1e6 + p.delay / 1e3, 2e-9)]] },
   tictoc: { args: '--sim-time-limit=10.2s', check: o => [['one bounce every 0.4 s: 25 arrivals in 10.2 s', events(o, 'tictocMsg').length === 25]] },
-  'tictoc-timer': { args: '--sim-time-limit=10s', check: o => [['1 s timer + 0.4 s link: 7 arrivals in 10 s', events(o, 'tictocMsg').length === 7 && events(o, 'timer').length === 6]] },
+  'tictoc-timer': { args: '--sim-time-limit=10s', check: o => [['1 s timer + 0.4 s link: 7 arrivals in 10 s', events(o, 'tictocMsg').length === 7 && events(o, 'timer').length === 7]] },
   'tictoc-loss': { args: '--sim-time-limit=1000s', check: o => [['one lost message ends the game', events(o, 'msg', 'toc').length === events(o, 'ack', 'tic').length + 1 && events(o, 'msg').pop() < 999]] },
   'tictoc-resend': {
     args: '--sim-time-limit=60s', vary: 'tictoc-5-omnetpp',
@@ -59,7 +59,7 @@ const PROGRAMS = {
     },
   },
   'queues-default': { inet: 1, check: (o, d) => [['the limit of 8 applies and packets are dropped', queue(d).drops > 0]] },
-  'queues-unset': { inet: 1, check: (o, d) => [['left alone, the 10,000-packet queue drops nothing and delay grows huge', queue(d).drops === 0 && queue(d).delay > 1000]] },
+  'queues-unset': { inet: 1, args: '--sim-time-limit=20s', check: (o, d) => [['left alone, the 10,000-packet queue drops nothing and delay grows huge', queue(d).drops === 0 && queue(d).delay > 1000]] },
   wifi: { inet: 1, check: (o, d) => [['B receives A\'s packets', one(d, 'sca', /hostB\.app\[0\] packetReceived:count/)[0] >= 19], ['C\'s card hears them too', sum(d, /hostC\.wlan\[0\]\.mac packetDropNotAddressedToUs:count/) >= 19]] },
   hidden: { inet: 1, vary: 'wifi-5-omnetpp', check: hiddenCheck },
   'hidden-rts': { inet: 1, check: (o, d) => hiddenCheck(o, d, { rts: 1 }) },

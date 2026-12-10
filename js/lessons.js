@@ -207,6 +207,8 @@ network = EventsDemo
         inout port;
     submodules:
         // empty for now
+    connections allowunconnected:
+        // the port leads nowhere yet
 }`)] } },
   { n: 'Device', h: 'Add a network card', html: 'The <b>device</b> turns packets into bits on a wire. It knows its data rate and holds a queue for packets waiting their turn.',
     n_: 'A NetDevice is the card and its driver in one object.', o_: 'A gate is the socket on the edge of a module. Messages enter and leave only through gates.',
@@ -380,7 +382,8 @@ At time +2.00369s server sent 1024 bytes to
 # so there is no C++ of yours to compile.
 $ cd inet && source setenv
 $ cd ../mynet
-»$ inet -u Cmdenv omnetpp.ini`)] } },
+# -n . adds your own folder to the ones inet searches
+»$ inet -n . -u Cmdenv omnetpp.ini`)] } },
   { n: 'Check', h: 'Check yourself', html: '', build: () => ({ ...echo(5, 2, 1024), dur: 8 }),
     quiz: { q: 'The link is 1 Gbps with 50 ms of delay. You upgrade it to 10 Gbps. What happens to the round trip of a 1 kB packet?', opts: ['It becomes ten times shorter', 'It halves', 'It barely changes'], a: 2, why: 'At 1 Gbps the packet takes about 8 µs to send, against 50 ms to travel. Making 8 µs shorter cannot be noticed next to a 100 ms round trip.' } }
   ] },
@@ -703,6 +706,10 @@ Ptr<MatrixPropagationLossModel> loss =
 // nothing between a and c: they are hidden`)], o: ['omnetpp.ini', J(`
 *.host*.wlan[*].radio.signalAnalogRepresentation = "unitDisk"
 »*.host*.wlan[*].radio.transmitter.analogModel.communicationRange = 300m
+
+# Hidden stations can start at the same instant.
+# INET stops with an error unless you allow it.
+»*.radioMedium.sameTransmissionStartTimeCheck = "ignore"
 
 # A and C are 500 m apart, with B in the middle
 »*.hostA.mobility.initialX = 0m
